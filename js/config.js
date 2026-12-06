@@ -57,6 +57,7 @@ var CUSTOMER_SEARCH_CONFIG = {
             tabModule: "CustomModule13", // api_name は JUMPS だが、画面の URL は内部名（CustomModule13）でないと開けない
             nameField: "Name",
             seiriField: "NO1",           // 整理NO（数字。完全一致で探す）
+            orderField: "NO2",           // 注文NO（数字。完全一致で探す。一等書記官には無い）
             modelField: "Name",          // 車種名（部分一致）
             staffField: "field201",      // 担当者コード（販売担当者コード）
             officeField: "field200",     // 営業所コード

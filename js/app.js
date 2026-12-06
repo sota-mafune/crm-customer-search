@@ -1,7 +1,7 @@
 /*
  * 顧客検索ウィジェット（Zoho CRM の Web タブに置く外部ホストのウィジェット）。読むだけ（作成・更新はしない）
  *
- * 欄: 氏名・フリガナ・電話番号・顧客ＮＯ・ナンバー（登録番号）・車台番号・整理NO。入れた欄の「どれか」に当たったお客様を出す（OR）。空の欄は使わない。
+ * 欄: 氏名・フリガナ・電話番号・顧客ＮＯ・ナンバー（登録番号）・車台番号・整理NO・注文NO。入れた欄の「どれか」に当たったお客様を出す（OR）。空の欄は使わない。
  * 探し方（欄ごとに別の COQL。広く当たる欄があっても、ほかの欄の当たりが上限で落ちないように）:
  *   氏名     … 連絡先の氏名を like '%語%'（空白で区切った語のうち長いもの1つ）→ 読んだ後に全部の語が入っているかを手元で確かめる
  *   フリガナ … 半角カナにそろえて like '%語%' → 同じく手元で確かめる（CRM の値は半角カナ＋半角空白）
@@ -10,6 +10,7 @@
  *   ナンバー … 末尾の一連番号（数字 1〜4 桁）で車両を = / in で引き、地名などが入っていれば手元で後ろ一致を確かめる
  *   車台番号 … like '%語%'（末尾の数字 6 桁など）→ ハイフンを除いて手元で確かめる
  *   整理NO   … 整理NO のある車両で完全一致（入れたまま・頭の 0 を外した形の in）
+ *   注文NO   … 注文NO のある車両で完全一致（整理NO と同じ形）
  * 絞り込みの欄（車種名・担当者コード・営業所コード）は AND。1つで大量に当たるので、OR にはしない:
  *   ほかの欄と一緒に入れたら、ほかの欄で当たったお客様の持っている車を読み、条件に全部当たる車を持つ方だけを残す
  *   絞り込みの欄だけなら、入れた欄の項目が全部ある車両で、条件を and でつないだ1本で車を探す（先頭 vehicleScanMax 台まで）
@@ -30,14 +31,14 @@
     var WIDE_PX = 700;
     var CARS_SHOWN = 6;             // 1人に並べる車の数（超えた分は「ほか N 台」）
 
-    var KIND_LABEL = { name: "氏名", kana: "フリガナ", phone: "電話", no: "顧客ＮＯ", plate: "ナンバー", vin: "車台番号", seiri: "整理NO",
+    var KIND_LABEL = { name: "氏名", kana: "フリガナ", phone: "電話", no: "顧客ＮＯ", plate: "ナンバー", vin: "車台番号", seiri: "整理NO", order: "注文NO",
         model: "車種名", staff: "担当者コード", office: "営業所コード" };
-    var KIND_ORDER = ["name", "kana", "phone", "no", "plate", "vin", "seiri", "model", "staff", "office"];
+    var KIND_ORDER = ["name", "kana", "phone", "no", "plate", "vin", "seiri", "order", "model", "staff", "office"];
     // 探す欄（どれかに当たればよい: OR）と、絞り込みの欄（ほかの欄の結果を、その条件の車を持つ方だけにする: AND）
-    var ID_KINDS = ["name", "kana", "phone", "no", "plate", "vin", "seiri"];
+    var ID_KINDS = ["name", "kana", "phone", "no", "plate", "vin", "seiri", "order"];
     var FILTER_KINDS = ["model", "staff", "office"];
     var FILTER_FIELD = { model: "modelField", staff: "staffField", office: "officeField" };
-    var INPUT_IDS = { name: "q-name", kana: "q-kana", phone: "q-phone", no: "q-no", plate: "q-plate", vin: "q-vin", seiri: "q-seiri",
+    var INPUT_IDS = { name: "q-name", kana: "q-kana", phone: "q-phone", no: "q-no", plate: "q-plate", vin: "q-vin", seiri: "q-seiri", order: "q-order",
         model: "q-model", staff: "q-staff", office: "q-office" };
 
     var state = {
@@ -49,7 +50,7 @@
         nameField: null,            // 氏名の部分一致に使えた項目（一度通ったら覚える）
         badNameFields: {},          // COQL が断った氏名の項目
         badPhoneFields: {},         // COQL が断った電話の項目
-        crit: null,                 // いま流している検索の条件（車両の select に整理NO・絞り込みの項目を足すため）
+        crit: null,                 // いま流している検索の条件（車両の select に整理NO・注文NO・絞り込みの項目を足すため）
         seq: 0,                    // 検索の連番（遅れて返った古い結果を捨てる）
         busy: false
     };
@@ -158,7 +159,7 @@
     }
     // 車台番号: 半角・大文字、空白とハイフンを除く
     function vinKey(s) { return toHalfAscii(s).toUpperCase().replace(/[\s\-‐−ー]/g, ""); }
-    // 整理NO・担当者コード・営業所コード（数字のコード）: 半角にして空白を除く。比べるときは頭の 0 を外す（0123 と 123 を同じに）
+    // 整理NO・注文NO・担当者コード・営業所コード（数字のコード）: 半角にして空白を除く。比べるときは頭の 0 を外す（0123 と 123 を同じに）
     function codeKey(s) { return toHalfAscii(s).replace(/\s+/g, ""); }
     function codeCmp(s) { return codeKey(s).replace(/^0+(?=.)/, ""); }
     // CRM に送る書き方: 入れたまま・頭の 0 を外した形（どちらかで入っていれば当たる）
@@ -270,8 +271,8 @@
                 crit.vin = { server: lit(server), key: vk };
             }
         }
-        // 整理NO（探す欄）・担当者コード・営業所コード（絞り込み）: 数字のコードの完全一致（入れたまま・頭の 0 を外した形の in）
-        [["seiri", "整理NO"], ["staff", "担当者コード"], ["office", "営業所コード"]].forEach(function (kl) {
+        // 整理NO・注文NO（探す欄）・担当者コード・営業所コード（絞り込み）: 数字のコードの完全一致（入れたまま・頭の 0 を外した形の in）
+        [["seiri", "整理NO"], ["order", "注文NO"], ["staff", "担当者コード"], ["office", "営業所コード"]].forEach(function (kl) {
             if (!String(raw[kl[0]] || "").trim()) return;
             var ck2 = lit(codeKey(raw[kl[0]]));
             if (!/^[0-9]+$/.test(ck2)) errors.push(kl[1] + "は数字で入れてください。");
@@ -350,13 +351,14 @@
         return cols;
     }
     // 車両を探すときの select。useDel なら削除日の項目も読む（手元でも外すため）。
-    // 整理NO・絞り込みの欄を入れた検索のときだけ、その項目も読む（手元で確かめるため。入れていない検索の COQL は今までと同じ）
+    // 整理NO・注文NO・絞り込みの欄を入れた検索のときだけ、その項目も読む（手元で確かめるため。入れていない検索の COQL は今までと同じ）
     function vehicleSelect(v, useDel) {
         var cols = ["id", v.nameField, v.contactField, v.vinField], cr = state.crit || {};
         if (v.plateFull) cols.push(v.plateFull);
         (v.plateParts || []).forEach(function (p) { cols.push(p); });
         if (cols.indexOf(v.plateNumber) === -1) cols.push(v.plateNumber);
         if (cr.seiri && v.seiriField && cols.indexOf(v.seiriField) === -1) cols.push(v.seiriField);
+        if (cr.order && v.orderField && cols.indexOf(v.orderField) === -1) cols.push(v.orderField);
         FILTER_KINDS.forEach(function (k) {
             var f = v[FILTER_FIELD[k]];
             if (cr[k] && f && cols.indexOf(f) === -1) cols.push(f);
@@ -493,6 +495,10 @@
             var sv = str(r[v.seiriField]);
             if (sv !== "" && codeCmp(sv) === crit.seiri.key) hits.seiri = true;
         }
+        if (crit.order && v.orderField) {
+            var ov = str(r[v.orderField]);
+            if (ov !== "" && codeCmp(ov) === crit.order.key) hits.order = true;
+        }
         return hits;
     }
 
@@ -622,6 +628,9 @@
         } else if (kind === "seiri") {
             var sv = crit.seiri.values;
             where = sv.length === 1 ? "(" + v.seiriField + " = '" + sv[0] + "')" : "(" + v.seiriField + " in " + inList(sv) + ")";
+        } else if (kind === "order") {
+            var ov = crit.order.values;
+            where = ov.length === 1 ? "(" + v.orderField + " = '" + ov[0] + "')" : "(" + v.orderField + " in " + inList(ov) + ")";
         } else if (kind === "filter") {
             where = filterWhere(v, crit, filterKinds(crit));
         } else {
@@ -658,9 +667,10 @@
             });
         });
         CFG.vehicles.forEach(function (v) {
-            ["plate", "vin", "seiri"].forEach(function (kind) {
+            ["plate", "vin", "seiri", "order"].forEach(function (kind) {
                 if (!crit[kind]) return;
                 if (kind === "seiri" && !v.seiriField) return;   // 整理NO の項目（config の seiriField）の無い車両は探さない
+                if (kind === "order" && !v.orderField) return;   // 注文NO の項目（config の orderField）の無い車両は探さない
                 tasks.push(async function () {
                     var r = await searchVehiclesBy(v, kind, crit);
                     if (r.more) warn.push(KIND_LABEL[kind] + "で当たる車（" + v.label + "）が多すぎて、全部は読めませんでした（先頭 " + CFG.vehicleScanMax + " 台まで）。もっと詳しく入れてください" + (kind === "plate" ? "（例: 地名から入れる）" : "") + "。");
